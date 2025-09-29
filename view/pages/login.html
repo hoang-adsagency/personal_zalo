@@ -1,0 +1,210 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="../../assets/css/styles.css">
+
+    <title>ZCA-JS QR Login Demo</title>
+    <style>
+        body {
+            font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+            margin: 24px;
+        }
+
+        .wrap {
+            max-width: 720px;
+            margin: 0 auto;
+        }
+
+        img {
+            max-width: 100%;
+            height: auto;
+
+            border-radius: 8px;
+        }
+
+        .row {
+            margin-top: 16px;
+        }
+
+        .status {
+            padding: 8px 12px;
+            background: #f6f8fa;
+            border: 1px solid #e5e7eb;
+            border-radius: 6px;
+        }
+
+        button {
+            padding: 8px 14px;
+            border: 1px solid #cbd5e1;
+            background: #fff;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #f8fafc;
+        }
+
+
+        /*  */
+    </style>
+</head>
+
+<body>
+    <div class="wrap">
+        <h1>ZCA-JS QR Login Demo</h1>
+        <div class="row">
+            <input id="sessionId" placeholder="session id (e.g. user1)"
+                style="padding:8px;border:1px solid #cbd5e1;border-radius:6px;" />
+            <button id="btnStart">Start QR Login</button>
+        </div>
+        <div class="row">
+            <div class="status" id="status">Idle</div>
+        </div>
+        <div class="row">
+            <img id="qr" alt="QR Code will appear here" />
+        </div>
+        <!--  <div class="row">
+            <h3>Incoming messages</h3>
+            <pre id="messages"
+                style="white-space: pre-wrap; background:#111827; color:#e5e7eb; padding:12px; border-radius:8px; max-height:380px; overflow:auto;"></pre>
+        </div> -->
+
+
+    </div>
+    <section class="wapper">
+        <div class="wapper-content">
+            <div class="menu">
+                <nav>
+                    <div class="avatar-profile">
+                        <img src="" alt="">
+                    </div>
+
+                    <div class="menu-items">
+                        <div class="menu-item"></div>
+                    </div>
+                </nav>
+            </div>
+
+            <div class="account">
+                <div class="account-action">
+                    <div class="search-account">
+                        <input type="search" placeholder="Tìm kiếm...">
+                    </div>
+                </div>
+
+                <div class="account-items">
+                    <!-- <div class="account-item">
+                        <div class="avatar">
+                            <img src="" alt="">
+                        </div>
+                        <div class="account-item-title">
+                            <h4>Nguyễn Văn A</h4>
+                            <p>Lorem ipsum dolor sit amet consectetur adipisicing elit.</p>
+                        </div>
+                    </div> -->
+                </div>
+            </div>
+
+            <div class="room-chat">
+                <div class="room-chat-title">
+                    <h1>Name Group</h1>
+                </div>
+
+                <div class="show-message">
+                    <div class="message-items">
+
+                    </div>
+                </div>
+
+                <div class="chat-message">
+                    <form id="submit-message">
+                        <input type="text" placeholder="Nhắn ở đây..." id="message">
+                    </form>
+                </div>
+            </div>
+            
+        </div>
+    </section>
+
+
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <script src="../../assets/js/index.js"></script>
+    <script>
+
+
+        const statusEl = document.getElementById('status');
+        const qrEl = document.getElementById('qr');
+        const btn = document.getElementById('btnStart');
+
+        function setStatus(text) {
+            statusEl.textContent = text;
+        }
+
+        btn.addEventListener('click', () => {
+            const sid = document.getElementById('sessionId').value || 'default';
+            const es = new EventSource(`/api/${encodeURIComponent(sid)}/login-qr`);
+            setStatus('Waiting for QR...');
+
+            es.addEventListener('qr', (ev) => {
+                const data = JSON.parse(ev.data);
+                setStatus('QR generated. Please scan in Zalo.');
+                qrEl.src = 'data:image/png;base64,' + data.imageBase64;
+            });
+
+            es.addEventListener('scanned', (ev) => {
+                setStatus('QR scanned. Waiting for confirmation...');
+            });
+
+            es.addEventListener('declined', () => setStatus('Login declined on phone.'));
+            es.addEventListener('expired', () => setStatus('QR expired. Click Start again.'));
+
+            es.addEventListener('gotLoginInfo', (ev) => {
+                setStatus('Got login info. Finalizing...');
+            });
+
+            es.addEventListener('loggedIn', () => {
+                setStatus('Logged in successfully!');
+                // keep SSE open to receive messages
+            });
+
+            es.addEventListener('error', (ev) => {
+                try { const d = JSON.parse(ev.data); setStatus('Error: ' + d.message); }
+                catch { setStatus('Error.'); }
+                es.close();
+            });
+
+            es.addEventListener('reaction', (ev) => {
+                const data = JSON.parse(ev.data);
+                const box = document.getElementById('messages');
+                const now = new Date().toLocaleTimeString();
+                box.textContent += `[${now}] [${data.sessionId}] reaction\n` + JSON.stringify(data.reaction, null, 2) + "\n\n";
+                box.scrollTop = box.scrollHeight;
+            });
+            es.addEventListener('undo', (ev) => {
+                const data = JSON.parse(ev.data);
+                const box = document.getElementById('messages');
+                const now = new Date().toLocaleTimeString();
+                box.textContent += `[${now}] [${data.sessionId}] undo\n` + JSON.stringify(data.undo, null, 2) + "\n\n";
+                box.scrollTop = box.scrollHeight;
+            });
+            es.addEventListener('group_event', (ev) => {
+                const data = JSON.parse(ev.data);
+                const box = document.getElementById('messages');
+                const now = new Date().toLocaleTimeString();
+                box.textContent += `[${now}] [${data.sessionId}] group_event\n` + JSON.stringify(data.event, null, 2) + "\n\n";
+                box.scrollTop = box.scrollHeight;
+            });
+
+
+        });
+
+
+    </script>
+
+</body>
+
+</html>
